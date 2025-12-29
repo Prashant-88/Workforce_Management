@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Workforce Time & Motion Control</title>
+<style>
+  :root{
+    --bg:#0b0b0b;
+    --panel:#141414;
+    --text:#e6e6e6;
+    --muted:#9a9a9a;
+    --accent:#3aa0ff;        /* Submit (blue) */
+    --available:#29c46f;     /* Available & Start (green) */
+    --offline:#ff4d4f;       /* Offline (red) */
+    --stop:#ff9f43;          /* Stop (orange) */
+    --warn:#ffb020;
+    --danger:#ff5757;
+    --button:#1f1f1f;
+    --border:#2a2a2a;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family:Segoe UI, Roboto, Arial, sans-serif;
+    background:var(--bg);
+    color:var(--text);
+  }
+  header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:14px 18px;
+    background:var(--panel);
+    border-bottom:1px solid var(--border);
+    position:sticky; top:0; z-index:5;
+  }
+  .brand{font-weight:600; letter-spacing:.3px;}
+  .designer{font-size:.8rem; color:var(--muted);}
+  .top-left{display:flex; gap:12px; align-items:center}
+  .top-right{display:flex; gap:12px; align-items:center}
+  .btn{
+    border:none;
+    color:var(--text);
+    background:var(--button);
+    padding:10px 14px;
+    border-radius:8px;
+    cursor:not-allowed;
+    opacity:.5;
+    transition:.2s ease;
+    border:1px solid var(--border);
+    box-shadow: inset 0 2px 0 rgba(255,255,255,0.06), inset 0 -2px 0 rgba(0,0,0,0.3);
+  }
+  .btn.enabled{cursor:pointer; opacity:1}
+  .btn.available{background:var(--available); color:#061a0f; font-weight:600}
+  .btn.offline{background:var(--offline); color:#1a0606; font-weight:600}
+  .btn.start{background:var(--available); color:#061a0f; font-weight:600}
+  .btn.stop{background:var(--stop); color:#1a1006; font-weight:600}
+  .btn.submit{background:var(--accent); color:#06101a; font-weight:600}
+  .btn:hover.enabled{filter:brightness(1.08)}
+  .select, .input{
+    background:#0f0f0f;
+    color:var(--text);
+    border:1px solid var(--border);
+    padding:10px 12px;
+    border-radius:8px;
+    outline:none;
+  }
+  main{
+    max-width:1100px;
+    margin:20px auto 40px;
+    padding:0 16px;
+  }
+  .card{
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:12px;
+    padding:16px;
+  }
+  .section-title{
+    font-weight:600;
+    margin-bottom:12px;
+    border-bottom:1px solid var(--border);
+    padding-bottom:8px;
+  }
+  .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+  .center{
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:12px; text-align:center;
+  }
+  .timer{
+    font-variant-numeric: tabular-nums;
+    font-size:48px;
+    font-weight:700;
+    letter-spacing:1px;
+  }
+  .sub-timer{
+    font-size:20px; color:var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .emp{
+    display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px; justify-content:center;
+  }
+  .muted{color:var(--muted)}
+  .bold{font-weight:700}
+  .warn{color:var(--warn)}
+  .danger{color:var(--danger)}
+  .list{display:grid; gap:10px}
+  .kv{
+    display:flex; justify-content:space-between; gap:12px;
+    padding:10px 12px; border:1px dashed var(--border); border-radius:8px;
+  }
+  .kv .label{color:var(--muted)}
+  table{
+    width:100%;
+    border-collapse:collapse;
+    font-size:.95rem;
+  }
+  th, td{
+    border-bottom:1px solid var(--border);
+    padding:8px 10px;
+    text-align:left; vertical-align:top;
+  }
+  th{color:var(--muted); font-weight:600}
+  .actions{display:flex; gap:8px; flex-wrap:wrap; justify-content:center}
+  .small{font-size:.9rem}
+  .note{
+    background:#111; border:1px solid var(--border);
+    padding:10px 12px; border-radius:8px; color:var(--muted);
+  }
+  .pill{
+    display:inline-block; padding:4px 8px; border-radius:999px;
+    border:1px solid var(--border); font-size:.85rem; color:var(--muted);
+  }
+  .footer{
+    margin-top:12px; font-size:.85rem; color:var(--muted); text-align:center;
+  }
+  .hidden{display:none !important}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="top-left">
+    <div class="brand">Time & Motion Control</div>
+    <select id="auxSelect" class="select" title="Select AUX" disabled>
+      <option value="" selected>Select AUX</option>
+      <option value="Bio Break">Bio Break (15 min limit)</option>
+      <option value="Tea Break">Tea Break (15 min limit)</option>
+      <option value="Lunch">Lunch (45 min limit)</option>
+      <option value="Training">Training</option>
+      <option value="Feedback">Feedback</option>
+      <option value="Team Huddle">Team Huddle</option>
+      <option value="Quality Session">Quality Session</option>
+      <option value="System Issue">System Issue</option>
+      <option value="Idle">Idle (auto on inactivity)</option>
+    </select>
+  </div>
+
+  <div class="top-right">
+    <!-- Available & Offline visible, but enabled only after Submit -->
+    <button id="availableBtn" class="btn available">Available</button>
+    <button id="offlineBtn" class="btn offline">Offline</button>
+    <div class="designer">Designed by Prashant khare</div>
+  </div>
+</header>
+
+<main>
+  <!-- Work session -->
+  <section class="card">
+    <div class="section-title">Work session</div>
+
+    <div class="emp">
+      <input id="empId" class="input" placeholder="Emp ID" />
+      <input id="empName" class="input" placeholder="Name" />
+      <button id="lockIdentityBtn" class="btn submit enabled">Submit</button>
+      <span id="identityLockedNote" class="pill hidden">Identity locked</span>
+    </div>
+
+    <div class="center">
+      <div id="empInfo" class="small muted">EMP ID & Name required to start</div>
+      <div id="mainTimer" class="timer">00:00:00</div>
+      <div id="currentState" class="small pill">State: —</div>
+      <div id="auxTimer" class="sub-timer">AUX: 00:00:00</div>
+      <div class="actions">
+        <button id="startAuxBtn" class="btn start">Start AUX</button>
+        <button id="stopAuxBtn" class="btn stop">Stop AUX</button>
+      </div>
+      <div id="idleNote" class="note hidden">Idle detected: more than 1 minute of no keyboard/mouse activity. Switched to AUX: Idle.</div>
+    </div>
+
+    <div class="section-title bold">Aux section</div>
+    <div id="breakOverview" class="list small"></div>
+
+    <div class="section-title">Totals (today)</div>
+    <div class="list">
+      <div class="kv">
+        <span class="label">Total Available</span>
+        <span id="totalAvailable">00:00:00</span>
+      </div>
+      <div class="kv">
+        <span class="label">Total AUX</span>
+        <span id="totalAux">00:00:00</span>
+      </div>
+      <div class="kv">
+        <span class="label">Total Idle</span>
+        <span id="totalIdle">00:00:00</span>
+      </div>
+    </div>
+
+    <div class="footer">
+      Note: Reports and logs cannot be cleared or edited by users. Identity cannot be changed once locked for the day.
+    </div>
+  </section>
+
+  <!-- Reports at bottom -->
+  <section class="card" style="margin-top:16px;">
+    <div class="section-title">Reports</div>
+
+    <div class="actions" style="margin-bottom:10px;">
+      <button id="downloadTodayCsv" class="btn enabled">Download today CSV</button>
+      <button id="viewPrevBtn" class="btn enabled">View previous day logs</button>
+      <button id="downloadPrevCsv" class="btn enabled">Download previous day CSV</button>
+    </div>
+
+    <div class="section-title">Today log</div>
+    <div id="todayTableWrap" style="max-height:380px; overflow:auto;"></div>
+
+    <div id="prevDayPanel" class="hidden" style="margin-top:20px;">
+      <div class="section-title">Previous day logs</div>
+      <div id="prevTableWrap" class="small" style="max-height:360px; overflow:auto;"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+/* ===========================
+   Data model and utilities
+   =========================== */
+const LIMITS = {
+  "Bio Break": 15 * 60,    // seconds
+  "Tea Break": 15 * 60,
+  "Lunch": 45 * 60
+};
+const AUX_OPTIONS = [
+  "Bio Break","Tea Break","Lunch","Training","Feedback","Team Huddle","Quality Session","System Issue","Idle"
+];
+
+function todayKey(){ const d=new Date(); return d.toISOString().slice(0,10); } // YYYY-MM-DD
+function prevDayKey(){ const d=new Date(); d.setDate(d.getDate()-1); return d.toISOString().slice(0,10); }
+
+function pad(n){ return String(n).padStart(2,'0'); }
+function fmtHMS(sec){
+  const s=Math.floor(sec);
+  const h=Math.floor(s/3600);
+  const m=Math.floor((s%3600)/60);
+  const r=s%60;
+  return `${pad(h)}:${pad(m)}:${pad(r)}`;
+}
+function nowISO(){ return new Date().toISOString(); }
+function localTimeStr(dIso){ const d=new Date(dIso); return d.toLocaleString(); }
+
+function readDay(key){
+  const raw=localStorage.getItem("tmc."+key);
+  if(!raw) return null;
+  try{ return JSON.parse(raw); }catch{ return null; }
+}
+function writeDay(key,data){ localStorage.setItem("tmc."+key, JSON.stringify(data)); }
+
+/* Initialize day record if missing */
+function ensureDay(key){
+  let d = readDay(key);
+  if(!d){
+    d = {
+      key,
+      empId:null,
+      empName:null,
+      identityLocked:false,
+      flags:{ offlineUsed:false, lunchUsed:false },
+      totals:{ available:0, aux:0, idle:0 },
+      breakUsage:{ "Bio Break":0, "Tea Break":0, "Lunch":0 },
+      sessions:[] // {date, empId, empName, auxName, start, end, durationSec, remarks}
+    };
+    writeDay(key,d);
+  }
+  return d;
+}
+
+/* ===========================
+   State
+   =========================== */
+let currentDayKey = todayKey();
+let day = ensureDay(currentDayKey);
+
+let currentState = "Idle"; // "Available" or "AUX" or "Offline"
+let currentAux = "";       // AUX name when in AUX state
+let runStartISO = null;    // ISO when current segment started
+let mainTimerSeconds = 0;  // seconds for current segment
+let auxTimerSeconds = 0;   // seconds for current AUX segment
+
+// Idle detection
+let lastActivityTs = Date.now();
+const IDLE_THRESHOLD_MS = 60_000;
+
+/* UI refs */
+const empIdEl = document.getElementById("empId");
+const empNameEl = document.getElementById("empName");
+const lockIdentityBtn = document.getElementById("lockIdentityBtn");
+const identityLockedNote = document.getElementById("identityLockedNote");
+const empInfoEl = document.getElementById("empInfo");
+
+const auxSelect = document.getElementById("auxSelect");
+const availableBtn = document.getElementById("availableBtn");
+const offlineBtn = document.getElementById("offlineBtn");
+const startAuxBtn = document.getElementById("startAuxBtn");
+const stopAuxBtn = document.getElementById("stopAuxBtn");
+
+const mainTimerEl = document.getElementById("mainTimer");
+const auxTimerEl = document.getElementById("auxTimer");
+const currentStateEl = document.getElementById("currentState");
+
+const idleNoteEl = document.getElementById("idleNote");
+
+const totalAvailableEl = document.getElementById("totalAvailable");
+const totalAuxEl = document.getElementById("totalAux");
+const totalIdleEl = document.getElementById("totalIdle");
+
+const breakOverviewEl = document.getElementById("breakOverview");
+
+const todayTableWrap = document.getElementById("todayTableWrap");
+const downloadTodayCsv = document.getElementById("downloadTodayCsv");
+const viewPrevBtn = document.getElementById("viewPrevBtn");
+const prevDayPanel = document.getElementById("prevDayPanel");
+const prevTableWrap = document.getElementById("prevTableWrap");
+const downloadPrevCsv = document.getElementById("downloadPrevCsv");
+
+/* ===========================
+   UI enabling/disabling
+   =========================== */
+function setControlsEnabled(enabled){
+  const en = !!enabled;
+  [auxSelect, availableBtn, offlineBtn, startAuxBtn, stopAuxBtn].forEach(el=>{
+    if(en){ el.disabled = false; el.classList.add("enabled"); }
+    else { el.disabled = true; el.classList.remove("enabled"); }
+  });
+}
+function refreshIdentityUI(){
+  empIdEl.value = day.empId ?? "";
+  empNameEl.value = day.empName ?? "";
+  if(day.identityLocked){
+    empIdEl.disabled = true;
+    empNameEl.disabled = true;
+    lockIdentityBtn.disabled = true;
+    identityLockedNote.classList.remove("hidden");
+    setControlsEnabled(true); // Enable after submit (required to start)
+    empInfoEl.textContent = `EMP ID: ${day.empId} • Name: ${day.empName}`;
+  }else{
+    empIdEl.disabled = false;
+    empNameEl.disabled = false;
+    lockIdentityBtn.disabled = false;
+    identityLockedNote.classList.add("hidden");
+    setControlsEnabled(false);
+    empInfoEl.textContent = "EMP ID & Name required to start";
+  }
+}
+lockIdentityBtn.addEventListener("click", ()=>{
+  const id = empIdEl.value.trim();
+  const nm = empNameEl.value.trim();
+  if(!id || !nm){ alert("Please enter Emp ID and Name."); return; }
+  if(day.identityLocked){ alert("Identity already locked for the day."); return; }
+  day.empId = id;
+  day.empName = nm;
+  day.identityLocked = true;
+  writeDay(currentDayKey, day);
+  refreshIdentityUI();
+});
+
+/* ===========================
+   Timers and logging
+   =========================== */
+let mainTicker = null;
+function startTicker(){ stopTicker(); mainTicker = setInterval(tick, 1000); }
+function stopTicker(){ if(mainTicker){ clearInterval(mainTicker); mainTicker = null; } }
+
+function tick(){
+  if(currentState === "Offline") return;
+  const now = Date.now();
+  const idle = (now - lastActivityTs) > IDLE_THRESHOLD_MS;
+
+  if(currentState === "Available"){
+    if(idle){ triggerIdleAuto(); return; }
+    mainTimerSeconds += 1;
+    mainTimerEl.textContent = fmtHMS(mainTimerSeconds);
+  }else if(currentState === "AUX"){
+    mainTimerSeconds += 1;
+    auxTimerSeconds += 1;
+    mainTimerEl.textContent = fmtHMS(mainTimerSeconds);
+    auxTimerEl.textContent = "AUX: " + fmtHMS(auxTimerSeconds);
+  }
+}
+
+function setState(newState, auxName=""){
+  currentState = newState;
+  currentAux = auxName || "";
+  currentStateEl.textContent = `State: ${currentState}${currentAux ? " • "+currentAux : ""}`;
+}
+
+function appendSession(auxName, startISO, endISO, durationSec, remarks=""){
+  const rec = ensureDay(currentDayKey);
+  const entry = { date: currentDayKey, empId: rec.empId, empName: rec.empName, auxName, start: startISO, end: endISO, durationSec, remarks };
+  rec.sessions.push(entry);
+
+  if(auxName === "Available"){
+    rec.totals.available += durationSec;
+  }else if(auxName === "Idle"){
+    rec.totals.idle += durationSec;
+    rec.totals.aux += durationSec;
+  }else if(auxName !== "Offline"){
+    rec.totals.aux += durationSec;
+    if(LIMITS[auxName] !== undefined){
+      rec.breakUsage[auxName] = (rec.breakUsage[auxName] || 0) + durationSec;
+      if(auxName === "Lunch") rec.flags.lunchUsed = true;
+    }
+  }
+  writeDay(currentDayKey, rec);
+  day = rec;
+  refreshTotalsUI();
+  renderTodayTable();
+  renderBreakOverview();
+}
+
+function startAvailable(){
+  if(!day.identityLocked){ alert("Lock identity first."); return; }
+  if(currentState === "AUX"){
+    const endISO = nowISO();
+    const auxDur = auxTimerSeconds;
+    let remarks = "";
+    if(LIMITS[currentAux] !== undefined){
+      const usedBefore = day.breakUsage[currentAux] || 0;
+      const totalUsed = usedBefore + auxDur;
+      if(totalUsed > LIMITS[currentAux]) remarks = `Exceeded by ${fmtHMS(totalUsed - LIMITS[currentAux])}`;
+    }
+    appendSession(currentAux, runStartISO, endISO, auxDur, remarks);
+  }
+  runStartISO = nowISO();
+  mainTimerSeconds = 0;
+  auxTimerSeconds = 0;
+  auxSelect.value = "";
+  auxTimerEl.textContent = "AUX: 00:00:00";
+  setState("Available");
+  startTicker();
+}
+
+function startAux(){
+  if(!day.identityLocked){ alert("Lock identity first."); return; }
+  const sel = auxSelect.value;
+  if(!sel){ alert("Select an AUX."); return; }
+  if(sel === "Lunch" && day.flags.lunchUsed){ alert("Lunch can be used only once per day."); return; }
+
+  const endISO = nowISO();
+  if(currentState === "Available"){
+    const dur = mainTimerSeconds;
+    if(dur > 0) appendSession("Available", runStartISO, endISO, dur, "");
+  }else if(currentState === "AUX"){
+    const auxDur = auxTimerSeconds;
+    let remarks = "";
+    if(LIMITS[currentAux] !== undefined){
+      const usedBefore = day.breakUsage[currentAux] || 0;
+      const totalUsed = usedBefore + auxDur;
+      if(totalUsed > LIMITS[currentAux]) remarks = `Exceeded by ${fmtHMS(totalUsed - LIMITS[currentAux])}`;
+    }
+    appendSession(currentAux, runStartISO, endISO, auxDur, remarks);
+  }else if(currentState === "Offline"){
+    alert("You are Offline. Starting AUX will resume logging.");
+  }
+
+  runStartISO = nowISO();
+  mainTimerSeconds = 0;
+  auxTimerSeconds = 0;
+  auxSelect.value = sel;
+  setState("AUX", sel);
+  idleNoteEl.classList.add("hidden");
+  startTicker();
+}
+
+function stopAux(){
+  if(!day.identityLocked){ alert("Lock identity first."); return; }
+  if(currentState !== "AUX"){ alert("No AUX running."); return; }
+
+  const endISO = nowISO();
+  const auxDur = auxTimerSeconds;
+  let remarks = "";
+  if(LIMITS[currentAux] !== undefined){
+    const usedBefore = day.breakUsage[currentAux] || 0;
+    const totalUsed = usedBefore + auxDur;
+    if(totalUsed > LIMITS[currentAux]) remarks = `Exceeded by ${fmtHMS(totalUsed - LIMITS[currentAux])}`;
+  }
+  appendSession(currentAux, runStartISO, endISO, auxDur, remarks);
+
+  runStartISO = nowISO();
+  mainTimerSeconds = 0;
+  auxTimerSeconds = 0;
+  auxSelect.value = "";
+  auxTimerEl.textContent = "AUX: 00:00:00";
+  setState("Available");
+  startTicker();
+}
+
+function goOffline(){
+  if(!day.identityLocked){ alert("Lock identity first."); return; }
+  if(day.flags.offlineUsed){
+    alert("Offline is allowed only once per day. A note will be recorded: Offline Punched multiple times.");
+  }
+  const endISO = nowISO();
+  if(currentState === "Available"){
+    const dur = mainTimerSeconds;
+    if(dur > 0) appendSession("Available", runStartISO, endISO, dur, day.flags.offlineUsed ? "Offline Punched multiple times" : "");
+  }else if(currentState === "AUX"){
+    const auxDur = auxTimerSeconds;
+    let remarks = day.flags.offlineUsed ? "Offline Punched multiple times" : "";
+    if(LIMITS[currentAux] !== undefined){
+      const usedBefore = day.breakUsage[currentAux] || 0;
+      const totalUsed = usedBefore + auxDur;
+      if(totalUsed > LIMITS[currentAux]){
+        const exceed = fmtHMS(totalUsed - LIMITS[currentAux]);
+        remarks = remarks ? (remarks + "; Exceeded by " + exceed) : ("Exceeded by " + exceed);
+      }
+    }
+    appendSession(currentAux, runStartISO, endISO, auxDur, remarks);
+  }
+  appendSession("Offline", endISO, endISO, 0, day.flags.offlineUsed ? "Offline Punched multiple times" : "");
+  day.flags.offlineUsed = true;
+  writeDay(currentDayKey, day);
+
+  stopTicker();
+  runStartISO = null;
+  mainTimerSeconds = 0;
+  auxTimerSeconds = 0;
+  mainTimerEl.textContent = "00:00:00";
+  auxTimerEl.textContent = "AUX: 00:00:00";
+  setState("Offline");
+}
+
+/* ===========================
+   Idle auto AUX
+   =========================== */
+function triggerIdleAuto(){
+  if(currentState === "Offline") return;
+  if(currentState === "AUX" && currentAux === "Idle") return;
+  idleNoteEl.classList.remove("hidden");
+
+  const endISO = nowISO();
+  if(currentState === "Available"){
+    const dur = mainTimerSeconds;
+    if(dur > 0) appendSession("Available", runStartISO, endISO, dur, "");
+  }else if(currentState === "AUX"){
+    const auxDur = auxTimerSeconds;
+    let remarks = "";
+    if(LIMITS[currentAux] !== undefined){
+      const usedBefore = day.breakUsage[currentAux] || 0;
+      const totalUsed = usedBefore + auxDur;
+      if(totalUsed > LIMITS[currentAux]) remarks = `Exceeded by ${fmtHMS(totalUsed - LIMITS[currentAux])}`;
+    }
+    appendSession(currentAux, runStartISO, endISO, auxDur, remarks);
+  }
+
+  runStartISO = nowISO();
+  mainTimerSeconds = 0;
+  auxTimerSeconds = 0;
+  auxSelect.value = "Idle";
+  setState("AUX", "Idle");
+  startTicker();
+}
+
+/* Activity listeners: capture "Available" time only when active; exit Idle when activity resumes */
+["mousemove","mousedown","keydown","wheel","touchstart"].forEach(ev=>{
+  window.addEventListener(ev, ()=>{
+    const wasIdleAux = (currentState === "AUX" && currentAux === "Idle");
+    lastActivityTs = Date.now();
+    if(wasIdleAux){
+      const endISO = nowISO();
+      const auxDur = auxTimerSeconds;
+      appendSession("Idle", runStartISO, endISO, auxDur, "");
+      runStartISO = nowISO();
+      mainTimerSeconds = 0;
+      auxTimerSeconds = 0;
+      auxSelect.value = "";
+      auxTimerEl.textContent = "AUX: 00:00:00";
+      idleNoteEl.classList.add("hidden");
+      setState("Available");
+      startTicker();
+    }
+  }, {passive:true});
+});
+
+/* ===========================
+   Render UI
+   =========================== */
+function refreshTotalsUI(){
+  totalAvailableEl.textContent = fmtHMS(day.totals.available);
+  totalAuxEl.textContent = fmtHMS(day.totals.aux);
+  totalIdleEl.textContent = fmtHMS(day.totals.idle);
+}
+function renderBreakOverview(){
+  const usedBio = day.breakUsage["Bio Break"] || 0;
+  const usedTea = day.breakUsage["Tea Break"] || 0;
+  const usedLunch = day.breakUsage["Lunch"] || 0;
+
+  const remBio = Math.max(0, LIMITS["Bio Break"] - usedBio);
+  const remTea = Math.max(0, LIMITS["Tea Break"] - usedTea);
+  const remLunch = Math.max(0, LIMITS["Lunch"] - usedLunch);
+
+  const exceedBio = Math.max(0, usedBio - LIMITS["Bio Break"]);
+  const exceedTea = Math.max(0, usedTea - LIMITS["Tea Break"]);
+  const exceedLunch = Math.max(0, usedLunch - LIMITS["Lunch"]);
+
+  breakOverviewEl.innerHTML = `
+    <div class="kv"><span class="label bold">AUX details</span><span class="bold">Remaining / Used / Exceeded</span></div>
+    <div class="kv">
+      <span class="label">Bio Break (limit 15m)</span>
+      <span>
+        Used: ${fmtHMS(usedBio)} • Remaining: ${fmtHMS(remBio)}
+        ${exceedBio>0? ` • <span class="danger">Exceeded: ${fmtHMS(exceedBio)}</span>` : ""}
+      </span>
+    </div>
+    <div class="kv">
+      <span class="label">Tea Break (limit 15m)</span>
+      <span>
+        Used: ${fmtHMS(usedTea)} • Remaining: ${fmtHMS(remTea)}
+        ${exceedTea>0? ` • <span class="danger">Exceeded: ${fmtHMS(exceedTea)}</span>` : ""}
+      </span>
+    </div>
+    <div class="kv">
+      <span class="label">Lunch (limit 45m)</span>
+      <span>
+        Used: ${fmtHMS(usedLunch)} • Remaining: ${fmtHMS(remLunch)}
+        ${exceedLunch>0? ` • <span class="danger">Exceeded: ${fmtHMS(exceedLunch)}</span>` : ""}
+        ${day.flags.lunchUsed? ` • <span class="pill">Lunch used</span>` : ""}
+      </span>
+    </div>
+  `;
+}
+function renderTodayTable(){
+  const d = ensureDay(currentDayKey);
+  const rows = d.sessions.map(s=>{
+    const dur = fmtHMS(s.durationSec || 0);
+    const remark = s.remarks || "";
+    return `<tr>
+      <td>${s.date}</td>
+      <td>${s.empId ?? ""}</td>
+      <td>${s.empName ?? ""}</td>
+      <td>${s.auxName}</td>
+      <td>${localTimeStr(s.start)}</td>
+      <td>${s.end ? localTimeStr(s.end) : ""}</td>
+      <td>${dur}</td>
+      <td>${fmtHMS(d.totals.available)}</td>
+      <td>${fmtHMS(d.totals.aux)}</td>
+      <td>${fmtHMS(d.totals.idle)}</td>
+      <td>${remark}</td>
+    </tr>`;
+  }).join("");
+
+  todayTableWrap.innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Emp ID</th>
+          <th>Name</th>
+          <th>Aux name</th>
+          <th>Start time</th>
+          <th>End time</th>
+          <th>Total duration</th>
+          <th>Overall available</th>
+          <th>Overall aux</th>
+          <th>Overall idle</th>
+          <th>Remarks</th>
+        </tr>
+      </thead>
+      <tbody>${rows || ""}</tbody>
+    </table>
+  `;
+}
+function renderPrevDay(){
+  const k = prevDayKey();
+  const d = readDay(k);
+  if(!d){
+    prevTableWrap.innerHTML = `<div class="note">No previous day logs found (${k}).</div>`;
+    return;
+  }
+  const rows = d.sessions.map(s=>{
+    const dur = fmtHMS(s.durationSec || 0);
+    return `<tr>
+      <td>${s.date}</td>
+      <td>${s.empId ?? ""}</td>
+      <td>${s.empName ?? ""}</td>
+      <td>${s.auxName}</td>
+      <td>${localTimeStr(s.start)}</td>
+      <td>${s.end ? localTimeStr(s.end) : ""}</td>
+      <td>${dur}</td>
+      <td>${fmtHMS(d.totals.available)}</td>
+      <td>${fmtHMS(d.totals.aux)}</td>
+      <td>${fmtHMS(d.totals.idle)}</td>
+      <td>${s.remarks || ""}</td>
+    </tr>`;
+  }).join("");
+
+  prevTableWrap.innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Emp ID</th>
+          <th>Name</th>
+          <th>Aux name</th>
+          <th>Start time</th>
+          <th>End time</th>
+          <th>Total duration</th>
+          <th>Overall available</th>
+          <th>Overall aux</th>
+          <th>Overall idle</th>
+          <th>Remarks</th>
+        </tr>
+      </thead>
+      <tbody>${rows || ""}</tbody>
+    </table>
+  `;
+}
+
+/* ===========================
+   CSV export
+   =========================== */
+function toCsv(rows){
+  const header = [
+    "Date","Emp id","Name","Aux name","Start Time","End Time","Total Duration",
+    "Overall Available Duration (day)","Overall Aux Duration (day)","Overall Idle Duration (day)","Remarks"
+  ];
+  const out = [header.join(",")];
+  rows.forEach(r=>{
+    const line = [
+      r.date, r.empId ?? "", r.empName ?? "", r.auxName,
+      localTimeStr(r.start), r.end ? localTimeStr(r.end) : "",
+      fmtHMS(r.durationSec || 0),
+      fmtHMS(r.totals.available), fmtHMS(r.totals.aux), fmtHMS(r.totals.idle),
+      r.remarks || ""
+    ].map(v=>{
+      const s = String(v);
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s;
+    }).join(",");
+    out.push(line);
+  });
+  return out.join("\n");
+}
+function downloadCsvForDay(key, filename){
+  const d = readDay(key);
+  if(!d || !d.sessions.length){ alert("No data to download for " + key); return; }
+  const rows = d.sessions.map(s=>({
+    date: s.date, empId: s.empId, empName: s.empName, auxName: s.auxName,
+    start: s.start, end: s.end, durationSec: s.durationSec,
+    totals: d.totals, remarks: s.remarks
+  }));
+  const csv = toCsv(rows);
+  const blob = new Blob([csv], {type:"text/csv;charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 0);
+}
+
+/* ===========================
+   Event bindings
+   =========================== */
+availableBtn.addEventListener("click", startAvailable);
+offlineBtn.addEventListener("click", goOffline);
+startAuxBtn.addEventListener("click", startAux);
+stopAuxBtn.addEventListener("click", stopAux);
+
+viewPrevBtn.addEventListener("click", ()=>{
+  prevDayPanel.classList.toggle("hidden");
+  if(!prevDayPanel.classList.contains("hidden")) renderPrevDay();
+});
+downloadTodayCsv.addEventListener("click", ()=>{ downloadCsvForDay(currentDayKey, `Report_${currentDayKey}.csv`); });
+downloadPrevCsv.addEventListener("click", ()=>{ const k = prevDayKey(); downloadCsvForDay(k, `Report_${k}.csv`); });
+
+/* ===========================
+   Initialization
+   =========================== */
+function init(){
+  refreshIdentityUI();
+  refreshTotalsUI();
+  renderBreakOverview();
+  renderTodayTable();
+}
+init();
+</script>
+</body>
+</html>
